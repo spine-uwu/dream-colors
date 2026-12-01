@@ -1,0 +1,22 @@
+# Python-generated files
+__pycache__/
+*.py[oc]
+build/
+dist/
+wheels/
+*.egg-info
+
+# Virtual environments
+.venv
+
+# Local configuration and generated files
+.env
+.env.settings-test
+staticfiles/
+.env.example
+.env.production.example
+sslcommerz.txt
+
+
+# Django media files
+media/
