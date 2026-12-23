@@ -17,6 +17,8 @@ staticfiles/
 .env.production.example
 sslcommerz.txt
 
+# IDE
+.vscode/
 
 # Django media files
 media/
