@@ -35,6 +35,7 @@ jobs:
       DEBUG: "False"
       ALLOWED_HOSTS: localhost,127.0.0.1,testserver
       DATABASE_URL: postgres://test_user:test_password@localhost:5432/test_db
+      DB_PASSWORD: testpassword
 
     steps:
         - name: Checkout Repo
