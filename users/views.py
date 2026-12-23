@@ -15,6 +15,9 @@ from .serializers import (
     UserAuditLogSerializer,
     UserModelSerializer,
     UserAddressSerializer,
+    PasswordChangeSerializer,
+    PasswordForgotSerializer,
+    PasswordResetSerializer,
 )
 from .services import (
     create_user_by_admin,
@@ -33,7 +36,12 @@ from django.utils import timezone
 from .authentication import token_lifetime
 from .throttles import (LoginIPThrottle, 
                         LoginUsernameThrottle, 
+                        PasswordChangeThrottle,
+                        PasswordForgotEmailThrottle,
+                        PasswordForgotIPThrottle,
+                        PasswordResetThrottle,
                         RegisterThrottle)
+from . import passwords
 
 class RegistrationView(CreateAPIView):
     throttle_classes = [RegisterThrottle]
@@ -233,3 +241,78 @@ class AdminUserAuditView(generics.ListAPIView):
         return UserAuditLog.objects.filter(
             target_id=self.kwargs["pk"]
         ).select_related("actor")
+
+
+# ==========================================================
+# PASSWORD CHANGE AND RESET
+# ==========================================================
+
+class PasswordChangeView(APIView):
+    """Signed-in user changes their own password. Other sessions are signed
+    out; the response carries a fresh token for this one."""
+
+    permission_classes = [IsAuthenticated]
+    throttle_classes = [PasswordChangeThrottle]
+
+    def post(self, request):
+        serializer = PasswordChangeSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+
+        try:
+            token = passwords.change_password(
+                request.user,
+                serializer.validated_data["old_password"],
+                serializer.validated_data["new_password"],
+            )
+        except DjangoValidationError as exc:
+            raise _to_api_error(exc)
+
+        return Response({
+            "detail": "Password changed. Your other devices were signed out.",
+            "token": token.key,
+            "expires_at": token.created + token_lifetime(),
+        })
+
+
+class PasswordForgotView(APIView):
+    """Always answers the same way, whether or not the account exists."""
+
+    permission_classes = [AllowAny]
+    authentication_classes = []
+    throttle_classes = [PasswordForgotIPThrottle, PasswordForgotEmailThrottle]
+
+    def post(self, request):
+        serializer = PasswordForgotSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+
+        passwords.request_password_reset(serializer.validated_data["email"])
+
+        return Response({
+            "detail": "If an account exists for that email, a reset link has been sent."
+        })
+
+
+class PasswordResetView(APIView):
+    permission_classes = [AllowAny]
+    authentication_classes = []
+    throttle_classes = [PasswordResetThrottle]
+
+    def post(self, request):
+        serializer = PasswordResetSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+
+        try:
+            passwords.reset_password(
+                serializer.validated_data["uid"],
+                serializer.validated_data["token"],
+                serializer.validated_data["new_password"],
+            )
+        except passwords.InvalidResetLink:
+            return Response(
+                {"detail": passwords.INVALID_LINK},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        except DjangoValidationError as exc:
+            raise _to_api_error(exc)
+
+        return Response({"detail": "Password updated. You can now log in."})

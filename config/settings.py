@@ -21,7 +21,14 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 _env_file = os.environ.get("ENV_FILE", str(BASE_DIR / ".env"))
 
 if _env_file:
-    load_dotenv(_env_file)
+    try:
+        load_dotenv(_env_file)
+    except UnicodeDecodeError:
+        raise ImproperlyConfigured(
+            f"{_env_file} is not saved as UTF-8 (Windows PowerShell's '>' "
+            "writes UTF-16). Re-create it with Set-Content -Encoding ascii, "
+            "or save it as UTF-8 in your editor."
+        )
 
 
 # ----------------------------------------------------------------------
@@ -233,6 +240,12 @@ if TESTING:
 
 AUTH_USER_MODEL = 'users.User'
 
+# Password-reset links are single-use and expire after this many minutes.
+PASSWORD_RESET_TIMEOUT = _int('PASSWORD_RESET_TIMEOUT_MINUTES', 60) * 60
+
+# Page in the React app that receives ?uid=...&token=... from the email link.
+PASSWORD_RESET_FRONTEND_URL = _env('PASSWORD_RESET_FRONTEND_URL', 'http://localhost:5173/reset-password')
+
 # API tokens stop working this many days after they were issued.
 AUTH_TOKEN_TTL_DAYS = _int('AUTH_TOKEN_TTL_DAYS', 14)
 
@@ -337,6 +350,10 @@ _THROTTLE_RATES = {
     'register': _env('THROTTLE_REGISTER', '10/hour'),    # per IP address
     'payment_initiate': _env('THROTTLE_PAYMENT_INITIATE', '10/hour'),   # per user
     'payment_callback': _env('THROTTLE_PAYMENT_CALLBACK', '120/min'),   # per IP address
+    'password_change': _env('THROTTLE_PASSWORD_CHANGE', '5/hour'),          # per user
+    'password_forgot_ip': _env('THROTTLE_PASSWORD_FORGOT_IP', '5/hour'),    # per IP address
+    'password_forgot_email': _env('THROTTLE_PASSWORD_FORGOT_EMAIL', '3/hour'),  # per email address
+    'password_reset': _env('THROTTLE_PASSWORD_RESET', '10/hour'),           # per IP address
 }
 
 if TESTING:

@@ -1,5 +1,4 @@
 from unittest import mock
-
 from django.db import OperationalError
 from django.test import SimpleTestCase, TestCase, override_settings
 from rest_framework.permissions import IsAuthenticated
@@ -7,7 +6,6 @@ from rest_framework.response import Response
 from rest_framework.test import APIClient, APIRequestFactory, force_authenticate
 from rest_framework.throttling import SimpleRateThrottle
 from rest_framework.views import APIView
-
 from orders.tests.helpers import auth_client, make_user
 
 

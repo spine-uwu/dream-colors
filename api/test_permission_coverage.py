@@ -19,6 +19,9 @@ PUBLIC_ROUTES = {
     "api/products/<int:pk>/",
     "health/",
     "health/ready/",
+    # Password recovery for signed-out users (rate limited; no enumeration).
+    "user/password/forgot/",
+    "user/password/reset/",
     # Payment gateway callbacks: public by necessity; each one re-verifies
     # the payment with the gateway before changing anything.
     "api/payments/sslcommerz/success/",

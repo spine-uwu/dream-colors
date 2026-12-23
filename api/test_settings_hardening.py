@@ -17,7 +17,8 @@ CONTROLLED = (
     "SECURE_HSTS_PRELOAD", "USE_X_FORWARDED_PROTO", "CORS_ALLOWED_ORIGINS",
     "CSRF_TRUSTED_ORIGINS", "REDIS_URL", "NUM_PROXIES", "AUTH_TOKEN_TTL_DAYS",
     "THROTTLE_ANON", "THROTTLE_USER", "THROTTLE_LOGIN", "THROTTLE_LOGIN_USER",
-    "THROTTLE_REGISTER", "LOG_LEVEL", "MEDIA_ROOT", "EMAIL_BACKEND", "ENV_FILE",
+    "THROTTLE_REGISTER", "LOG_LEVEL", "MEDIA_ROOT", "EMAIL_BACKEND", "EMAIL_HOST", "ENV_FILE",
+    "PASSWORD_RESET_FRONTEND_URL", "PASSWORD_RESET_TIMEOUT_MINUTES", "PAYMENTS_ENABLED",
 )
 
 LEAKED_KEY = "django-insecure-a4o(&c9exsx@dvbz@og#qm%5$lnl7^tg^xa463veup-dh$u_^o"
@@ -34,6 +35,10 @@ def production_env(**overrides):
         "SECURE_HSTS_PRELOAD": "true",
         "USE_X_FORWARDED_PROTO": "true",
         "CORS_ALLOWED_ORIGINS": "https://shop.example.com",
+        # Password-reset emails must really be sent, to links on https.
+        "EMAIL_BACKEND": "django.core.mail.backends.smtp.EmailBackend",
+        "EMAIL_HOST": "smtp.example.com",
+        "PASSWORD_RESET_FRONTEND_URL": "https://shop.example.com/reset-password",
     }
     env.update(overrides)
     return {k: v for k, v in env.items() if v is not None}
@@ -113,6 +118,24 @@ class ProductionSettingsTests(SimpleTestCase):
         self.assertEqual(db["PASSWORD"], "not-a-real-password")
         self.assertEqual(db["OPTIONS"], {"sslmode": "require"})
         self.assertEqual(db["CONN_MAX_AGE"], 60)
+
+    def test_password_reset_settings(self):
+        self.assertEqual(value("settings.PASSWORD_RESET_TIMEOUT", production_env()), 3600)
+        self.assertEqual(value("settings.PASSWORD_RESET_TIMEOUT", production_env(PASSWORD_RESET_TIMEOUT_MINUTES="15")), 900)
+        self.assertEqual(value("settings.PASSWORD_RESET_FRONTEND_URL", production_env()), "https://shop.example.com/reset-password")
+        rates = value("settings.REST_FRAMEWORK['DEFAULT_THROTTLE_RATES']", production_env())
+        self.assertEqual((rates["password_change"], rates["password_forgot_ip"], rates["password_forgot_email"], rates["password_reset"]),
+                        ("5/hour", "5/hour", "3/hour", "10/hour"))
+
+    def test_production_without_real_email_fails_the_deploy_check(self):
+        result = run(
+            "import django; django.setup();"
+            "from django.core.management import call_command;"
+            "call_command('check', '--deploy', '--fail-level', 'WARNING')",
+            production_env(EMAIL_BACKEND=None),
+        )
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("users.W002", result.stdout + result.stderr)
 
     def test_token_lifetime_is_configurable(self):
         self.assertEqual(value("settings.AUTH_TOKEN_TTL_DAYS", production_env()), 14)

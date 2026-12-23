@@ -51,7 +51,9 @@ class UserAuditLog(models.Model):
         ACTIVATED = "ACTIVATED", "Account activated"
         DEACTIVATED = "DEACTIVATED", "Account deactivated"
         PROFILE_UPDATED = "PROFILE_UPDATED", "Profile updated"
-        PASSWORD_RESET = "PASSWORD_RESET", "Password reset"
+        PASSWORD_RESET = "PASSWORD_RESET", "Password reset by an administrator"
+        PASSWORD_CHANGED = "PASSWORD_CHANGED", "Password changed by the user"
+        PASSWORD_RESET_BY_USER = "PASSWORD_RESET_BY_USER", "Password reset by email link"
 
     actor = models.ForeignKey(
         User,
@@ -67,7 +69,7 @@ class UserAuditLog(models.Model):
     )
     # Snapshot, so the entry stays readable if the account is ever removed.
     target_username = models.CharField(max_length=150)
-    action = models.CharField(max_length=20, choices=Action.choices)
+    action = models.CharField(max_length=30, choices=Action.choices)
     # {"role": ["CUSTOMER", "ADMIN"]} -> [old, new]
     changes = models.JSONField(default=dict, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
