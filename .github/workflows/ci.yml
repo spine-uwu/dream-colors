@@ -34,8 +34,11 @@ jobs:
       SECRET_KEY: test-secret-key-for-ci
       DEBUG: "False"
       ALLOWED_HOSTS: localhost,127.0.0.1,testserver
-      DATABASE_URL: postgres://test_user:test_password@localhost:5432/test_db
-      DB_PASSWORD: testpassword
+      DB_NAME: test_db
+      DB_USER: test_user
+      DB_PASSWORD: test_password
+      DB_HOST: localhost
+      DB_PORT: "5432"
 
     steps:
         - name: Checkout Repo
