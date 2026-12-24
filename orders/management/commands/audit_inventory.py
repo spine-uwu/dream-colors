@@ -90,13 +90,14 @@ class Command(BaseCommand):
         self.heading("1. Orders confirmed (or later) with NO stock deduction")
 
         found = 0
-        candidates = Order.objects.exclude(status=OrderStatus.PENDING).order_by("pk")
+
+        # Only orders that are currently committed must have deducted stock.
+        # A cancelled order that never deducted anything is consistent:
+        # there is nothing to give back.
+        candidates = Order.objects.filter(status__in=COMMITTED).order_by("pk")
 
         for order in candidates:
-            if not self.was_confirmed(order):
-                continue
-
-            items = list(order.items.order_by("pk"))
+            items = list(order.items.order_by("pk"))            
             sold = set(
                 StockMovement.objects.filter(
                     movement_type=StockMovement.MovementType.SALE,
@@ -127,11 +128,33 @@ class Command(BaseCommand):
     # ------------------------------------------------------------------
     # 2. deductions for orders that were never confirmed
     # ------------------------------------------------------------------
+    def restocks_without_sales(self):
+        """A give-back with no matching deduction would inflate stock."""
+        found = 0
+
+        for movement in StockMovement.objects.filter(
+            movement_type=StockMovement.MovementType.RESTOCK,
+            source_reference__startswith="website-order-",
+        ).order_by("pk"):
+            sale_ref = movement.source_reference.removesuffix("-restock") + "-sale"
+
+            if not StockMovement.objects.filter(
+                movement_type=StockMovement.MovementType.SALE,
+                source_reference=sale_ref,
+            ).exists():
+                found += 1
+                self.line(
+                    f"  movement #{movement.pk}: gave back {movement.quantity} of product"
+                    f" #{movement.product_id} ({movement.source_reference}) but that"
+                    " order never deducted it (stock is inflated)"
+                )
+
+        return found
 
     def sales_without_confirmation(self):
-        self.heading("2. Stock deductions on orders that were never confirmed")
+        self.heading("2. Stock movements that do not match their order")
 
-        found = 0
+        found = self.restocks_without_sales()
         sales = StockMovement.objects.filter(
             movement_type=StockMovement.MovementType.SALE,
             source_reference__startswith="website-order-",
