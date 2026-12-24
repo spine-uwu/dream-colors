@@ -1,7 +1,7 @@
 [project]
-name = "django-4"
+name = "Dream-Colors-Backend"
 version = "0.1.0"
-description = "Add your description here"
+description = "E-commerce app with payment gateway and analytics."
 readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [
