@@ -15,6 +15,7 @@ from rest_framework.generics import (ListCreateAPIView,
                                     CreateAPIView,
                                     RetrieveAPIView,
                                     UpdateAPIView)
+
 from .serializers import (  CategorySerializer, 
                             BrandSerializer, 
                             ProductImageSerializer,
@@ -28,6 +29,7 @@ from .serializers import (  CategorySerializer,
                             AdminProductStatusSerializer,
                             PublicProductListSerializer,
                             PublicProductDetailSerializer)
+
 from .permissions import IsAdminOrReadOnly, IsAdminRole
 from rest_framework.parsers import MultiPartParser, FormParser
 from rest_framework import status
@@ -39,8 +41,8 @@ from products.pagination import StockMovementPagination, PublicProductPagination
 from django.db.models import Prefetch, ProtectedError
 from django.core.files.storage import default_storage
 from .filters import AdminProductFilter
-
-
+from rest_framework.settings import api_settings
+from .throttles import ImageUploadThrottle
 
 logger = logging.getLogger(__name__)
 
@@ -107,6 +109,7 @@ class ProductImageUploadAPIView(GenericAPIView):
     serializer_class = ProductImageUploadSerializer
     parser_classes = [MultiPartParser, FormParser]
     permission_classes = [IsAdminOrReadOnly]
+    throttle_classes = [*api_settings.DEFAULT_THROTTLE_CLASSES, ImageUploadThrottle]
 
     def post(self, request, pk):
         product = get_object_or_404(Product, pk=pk)
@@ -161,6 +164,7 @@ class ProductImageUploadAPIView(GenericAPIView):
 class ProductImageRetryAPIView(GenericAPIView):
     serializer_class = ProductImageSerializer
     permission_classes = [IsAdminOrReadOnly]
+    throttle_classes = [*api_settings.DEFAULT_THROTTLE_CLASSES, ImageUploadThrottle]
 
     def post(self, request, pk):
         product_image = get_object_or_404(
@@ -246,6 +250,7 @@ class ProductImageBulkUploadAPIView(GenericAPIView):
     serializer_class = ProductImageUploadSerializer
     parser_classes = [MultiPartParser, FormParser]
     permission_classes = [IsAdminOrReadOnly]
+    throttle_classes = [*api_settings.DEFAULT_THROTTLE_CLASSES, ImageUploadThrottle]
 
     def post(self, request, pk):
         product = get_object_or_404(Product, pk=pk)

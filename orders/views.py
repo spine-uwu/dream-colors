@@ -8,6 +8,9 @@ from rest_framework.pagination import PageNumberPagination
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
+from rest_framework.settings import api_settings
+from .throttles import CheckoutThrottle
+from api.idempotency import idempotent
 
 from .models import Order, OrderStatusHistory, PaymentHistory
 from .permissions import IsAdminRole
@@ -39,7 +42,9 @@ def _to_api_error(exc):
 
 class CheckoutView(APIView):
     permission_classes = [IsAuthenticated]
+    throttle_classes = [*api_settings.DEFAULT_THROTTLE_CLASSES, CheckoutThrottle]
 
+    @idempotent("checkout", atomic=True)
     def post(self, request):
         serializer = CheckoutSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)

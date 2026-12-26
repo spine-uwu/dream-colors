@@ -246,6 +246,11 @@ PASSWORD_RESET_TIMEOUT = _int('PASSWORD_RESET_TIMEOUT_MINUTES', 60) * 60
 # Page in the React app that receives ?uid=...&token=... from the email link.
 PASSWORD_RESET_FRONTEND_URL = _env('PASSWORD_RESET_FRONTEND_URL', 'http://localhost:5173/reset-password')
 
+# Idempotency-Key: how long a finished request is remembered, and how long a
+# request counts as "still running" before a retry may take it over.
+IDEMPOTENCY_TTL_HOURS = _int('IDEMPOTENCY_TTL_HOURS', 24)
+IDEMPOTENCY_LOCK_SECONDS = _int('IDEMPOTENCY_LOCK_SECONDS', 120)
+
 # API tokens stop working this many days after they were issued.
 AUTH_TOKEN_TTL_DAYS = _int('AUTH_TOKEN_TTL_DAYS', 14)
 
@@ -314,6 +319,11 @@ CORS_ALLOWED_ORIGINS = _list(
     ] if DEBUG else [],
 )
 CORS_ALLOW_ALL_ORIGINS = False
+# Browsers only send (and let JavaScript read) headers the server names here.
+from corsheaders.defaults import default_headers  # noqa: E402
+
+CORS_ALLOW_HEADERS = (*default_headers, 'idempotency-key')
+CORS_EXPOSE_HEADERS = ['Idempotent-Replayed', 'Retry-After']
 CORS_ALLOW_CREDENTIALS = False      # token header auth, no cookies
 
 
@@ -323,11 +333,22 @@ CORS_ALLOW_CREDENTIALS = False      # token header auth, no cookies
 # With several worker processes use Redis so throttle counters are shared:
 #   uv add redis   and set REDIS_URL=redis://host:6379/1
 
-if _env('REDIS_URL'):
+# Tests never touch the production Redis: they use TEST_REDIS_URL (or the
+# in-memory cache) because some tests clear the whole cache.
+_REDIS_URL = _env('TEST_REDIS_URL') if TESTING else _env('REDIS_URL')
+
+if _REDIS_URL:
     CACHES = {
         'default': {
             'BACKEND': 'django.core.cache.backends.redis.RedisCache',
-            'LOCATION': _env('REDIS_URL'),
+            'LOCATION': _REDIS_URL,
+            'KEY_PREFIX': 'dreamcolors',
+            'OPTIONS': {
+                # Never let a slow or dead Redis hang a request.
+                'socket_connect_timeout': 1,
+                'socket_timeout': 1,
+                'health_check_interval': 30,
+            },
         }
     }
 else:
@@ -347,9 +368,13 @@ _THROTTLE_RATES = {
     'user': _env('THROTTLE_USER', '600/min'),
     'login': _env('THROTTLE_LOGIN', '10/min'),           # per IP address
     'login_user': _env('THROTTLE_LOGIN_USER', '5/min'),  # per submitted username
+    'login_hour': _env('THROTTLE_LOGIN_HOUR', '60/hour'),            # per IP address
+    'login_user_hour': _env('THROTTLE_LOGIN_USER_HOUR', '20/hour'),  # per submitted username
     'register': _env('THROTTLE_REGISTER', '10/hour'),    # per IP address
     'payment_initiate': _env('THROTTLE_PAYMENT_INITIATE', '10/hour'),   # per user
     'payment_callback': _env('THROTTLE_PAYMENT_CALLBACK', '120/min'),   # per IP address
+    'checkout': _env('THROTTLE_CHECKOUT', '10/min'),                    # per user
+    'image_upload': _env('THROTTLE_IMAGE_UPLOAD', '30/min'),            # per user
     'password_change': _env('THROTTLE_PASSWORD_CHANGE', '5/hour'),          # per user
     'password_forgot_ip': _env('THROTTLE_PASSWORD_FORGOT_IP', '5/hour'),    # per IP address
     'password_forgot_email': _env('THROTTLE_PASSWORD_FORGOT_EMAIL', '3/hour'),  # per email address
@@ -374,8 +399,8 @@ REST_FRAMEWORK = {
         'rest_framework.permissions.IsAuthenticated',
     ],
     'DEFAULT_THROTTLE_CLASSES': [
-        'rest_framework.throttling.AnonRateThrottle',
-        'rest_framework.throttling.UserRateThrottle',
+        'config.throttling.AnonThrottle',
+        'config.throttling.UserThrottle',
     ],
     'DEFAULT_THROTTLE_RATES': _THROTTLE_RATES,
     'DEFAULT_RENDERER_CLASSES': _RENDERERS,

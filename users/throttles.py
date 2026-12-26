@@ -1,93 +1,59 @@
-import hashlib
-
-from rest_framework.throttling import SimpleRateThrottle
+from config.throttling import BodyFieldThrottle, IPScopeThrottle, UserScopeThrottle
 
 
-class LoginIPThrottle(SimpleRateThrottle):
-    """Limits login attempts per client IP address."""
+class LoginIPThrottle(IPScopeThrottle):
+    """Login attempts per client IP address, per minute."""
 
     scope = "login"
 
-    def get_cache_key(self, request, view):
-        return self.cache_format % {
-            "scope": self.scope, "ident": self.get_ident(request),
-        }
+
+class LoginIPHourThrottle(IPScopeThrottle):
+    """The same, per hour: slows brute force that stays under the minute cap."""
+
+    scope = "login_hour"
 
 
-class LoginUsernameThrottle(SimpleRateThrottle):
-    """Limits login attempts per submitted username, so one account cannot
-    be brute-forced from many IP addresses."""
+class LoginUsernameThrottle(BodyFieldThrottle):
+    """Login attempts per submitted username, so one account cannot be
+    brute-forced from many IP addresses."""
 
     scope = "login_user"
-
-    def get_cache_key(self, request, view):
-        data = request.data
-        username = data.get("username") if hasattr(data, "get") else None
-
-        if not isinstance(username, str) or not username.strip():
-            return None
-
-        digest = hashlib.sha256(username.strip().lower().encode()).hexdigest()
-
-        return self.cache_format % {"scope": self.scope, "ident": digest}
+    field = "username"
 
 
-class RegisterThrottle(SimpleRateThrottle):
-    """Limits account creation per client IP address."""
+class LoginUsernameHourThrottle(BodyFieldThrottle):
+    """The same, per hour."""
+
+    scope = "login_user_hour"
+    field = "username"
+
+
+class RegisterThrottle(IPScopeThrottle):
+    """Account creation per client IP address."""
 
     scope = "register"
 
-    def get_cache_key(self, request, view):
-        return self.cache_format % {
-            "scope": self.scope, "ident": self.get_ident(request),
-        }
 
-class PasswordChangeThrottle(SimpleRateThrottle):
-    """Limits password changes per signed-in user (guards the old password)."""
+class PasswordChangeThrottle(UserScopeThrottle):
+    """Password changes per signed-in user (guards the old password)."""
 
     scope = "password_change"
 
-    def get_cache_key(self, request, view):
-        if not request.user or not request.user.is_authenticated:
-            return None
 
-        return self.cache_format % {"scope": self.scope, "ident": request.user.pk}
-
-
-class PasswordForgotIPThrottle(SimpleRateThrottle):
-    """Limits reset-email requests per client IP address."""
+class PasswordForgotIPThrottle(IPScopeThrottle):
+    """Reset-email requests per client IP address."""
 
     scope = "password_forgot_ip"
 
-    def get_cache_key(self, request, view):
-        return self.cache_format % {
-            "scope": self.scope, "ident": self.get_ident(request),
-        }
 
-
-class PasswordForgotEmailThrottle(SimpleRateThrottle):
-    """Limits reset emails per address, so nobody can flood an inbox."""
+class PasswordForgotEmailThrottle(BodyFieldThrottle):
+    """Reset emails per address, so nobody can flood an inbox."""
 
     scope = "password_forgot_email"
-
-    def get_cache_key(self, request, view):
-        data = request.data
-        email = data.get("email") if hasattr(data, "get") else None
-
-        if not isinstance(email, str) or not email.strip():
-            return None
-
-        digest = hashlib.sha256(email.strip().lower().encode()).hexdigest()
-
-        return self.cache_format % {"scope": self.scope, "ident": digest}
+    field = "email"
 
 
-class PasswordResetThrottle(SimpleRateThrottle):
-    """Limits reset attempts per client IP address."""
+class PasswordResetThrottle(IPScopeThrottle):
+    """Reset attempts per client IP address."""
 
     scope = "password_reset"
-
-    def get_cache_key(self, request, view):
-        return self.cache_format % {
-            "scope": self.scope, "ident": self.get_ident(request),
-        }

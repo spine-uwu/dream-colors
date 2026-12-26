@@ -34,8 +34,11 @@ from rest_framework import status
 from rest_framework.authtoken.models import Token
 from django.utils import timezone
 from .authentication import token_lifetime
-from .throttles import (LoginIPThrottle, 
-                        LoginUsernameThrottle, 
+from config.throttling import StopAtFirstLimitMixin
+from .throttles import (LoginIPHourThrottle,
+                        LoginIPThrottle,
+                        LoginUsernameHourThrottle,
+                        LoginUsernameThrottle,
                         PasswordChangeThrottle,
                         PasswordForgotEmailThrottle,
                         PasswordForgotIPThrottle,
@@ -50,9 +53,14 @@ class RegistrationView(CreateAPIView):
     permission_classes = [AllowAny]
 
 
-class LoginView(APIView):
+class LoginView(StopAtFirstLimitMixin, APIView):
     permission_classes = [AllowAny]
-    throttle_classes = [LoginIPThrottle, LoginUsernameThrottle]
+    throttle_classes = [
+        LoginIPThrottle,
+        LoginUsernameThrottle,
+        LoginIPHourThrottle,
+        LoginUsernameHourThrottle,
+    ]
 
     def post(self, request):
         data = request.data
@@ -316,3 +324,4 @@ class PasswordResetView(APIView):
             raise _to_api_error(exc)
 
         return Response({"detail": "Password updated. You can now log in."})
+

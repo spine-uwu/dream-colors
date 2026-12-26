@@ -17,7 +17,9 @@ CONTROLLED = (
     "SECURE_HSTS_PRELOAD", "USE_X_FORWARDED_PROTO", "CORS_ALLOWED_ORIGINS",
     "CSRF_TRUSTED_ORIGINS", "REDIS_URL", "NUM_PROXIES", "AUTH_TOKEN_TTL_DAYS",
     "THROTTLE_ANON", "THROTTLE_USER", "THROTTLE_LOGIN", "THROTTLE_LOGIN_USER",
-    "THROTTLE_REGISTER", "LOG_LEVEL", "MEDIA_ROOT", "EMAIL_BACKEND", "EMAIL_HOST", "ENV_FILE",
+    "THROTTLE_REGISTER", "THROTTLE_LOGIN_HOUR", "THROTTLE_LOGIN_USER_HOUR", "THROTTLE_CHECKOUT",
+    "THROTTLE_IMAGE_UPLOAD", "REDIS_URL", "TEST_REDIS_URL", "IDEMPOTENCY_TTL_HOURS",
+    "IDEMPOTENCY_LOCK_SECONDS", "LOG_LEVEL", "MEDIA_ROOT", "EMAIL_BACKEND", "EMAIL_HOST", "ENV_FILE",
     "PASSWORD_RESET_FRONTEND_URL", "PASSWORD_RESET_TIMEOUT_MINUTES", "PAYMENTS_ENABLED",
 )
 
@@ -63,6 +65,17 @@ def value(expression, env):
 
 
 class ProductionSettingsTests(SimpleTestCase):
+
+    def test_idempotency_settings(self):
+        self.assertEqual(value("settings.IDEMPOTENCY_TTL_HOURS", production_env()), 24)
+        self.assertEqual(value("settings.IDEMPOTENCY_LOCK_SECONDS", production_env()), 120)
+        env = production_env(IDEMPOTENCY_TTL_HOURS="6", IDEMPOTENCY_LOCK_SECONDS="30")
+        self.assertEqual(value("settings.IDEMPOTENCY_TTL_HOURS", env), 6)
+        self.assertEqual(value("settings.IDEMPOTENCY_LOCK_SECONDS", env), 30)
+
+    def test_browsers_may_send_and_read_the_idempotency_headers(self):
+        self.assertIn("idempotency-key", value("settings.CORS_ALLOW_HEADERS", production_env()))
+        self.assertEqual(value("settings.CORS_EXPOSE_HEADERS", production_env()), ["Idempotent-Replayed", "Retry-After"])
 
     def test_a_production_configuration_passes_the_deploy_check(self):
         result = run(
@@ -136,7 +149,36 @@ class ProductionSettingsTests(SimpleTestCase):
         )
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("users.W002", result.stdout + result.stderr)
+    def test_new_rate_limits_and_their_environment_overrides(self):
+        rates = value("settings.REST_FRAMEWORK['DEFAULT_THROTTLE_RATES']", production_env())
+        self.assertEqual((rates["login_hour"], rates["login_user_hour"], rates["checkout"], rates["image_upload"]),
+                        ("60/hour", "20/hour", "10/min", "30/min"))
+        self.assertEqual(
+            value("settings.REST_FRAMEWORK['DEFAULT_THROTTLE_RATES']['checkout']", production_env(THROTTLE_CHECKOUT="3/min")),
+            "3/min")
+        self.assertEqual(value("settings.REST_FRAMEWORK['DEFAULT_THROTTLE_CLASSES']", production_env()),
+                        ["config.throttling.AnonThrottle", "config.throttling.UserThrottle"])
 
+    def test_the_cache_is_in_memory_without_redis(self):
+        self.assertEqual(value("settings.CACHES['default']['BACKEND']", production_env()),
+                        "django.core.cache.backends.locmem.LocMemCache")
+
+    def test_redis_cache_configuration(self):
+        config = value("settings.CACHES['default']", production_env(REDIS_URL="redis://cache.internal:6379/1"))
+        self.assertEqual(config["BACKEND"], "django.core.cache.backends.redis.RedisCache")
+        self.assertEqual(config["LOCATION"], "redis://cache.internal:6379/1")
+        self.assertEqual(config["KEY_PREFIX"], "dreamcolors")
+        # A dead Redis must fail fast, never hang a request.
+        self.assertEqual((config["OPTIONS"]["socket_connect_timeout"], config["OPTIONS"]["socket_timeout"]), (1, 1))
+
+    def test_test_runs_never_touch_the_production_redis(self):
+        code = ("import sys; sys.argv = ['manage.py', 'test']; import django; django.setup();"
+                "from django.conf import settings; c = settings.CACHES['default'];"
+                "print(c['BACKEND'].rsplit('.', 1)[1], c.get('LOCATION'))")
+        result = run(code, production_env(REDIS_URL="redis://prod-redis:6379/0"))
+        self.assertEqual(result.stdout.split(), ["LocMemCache", "None"], result.stderr)
+        result = run(code, production_env(REDIS_URL="redis://prod-redis:6379/0", TEST_REDIS_URL="redis://localhost:6379/9"))
+        self.assertEqual(result.stdout.split(), ["RedisCache", "redis://localhost:6379/9"], result.stderr)
     def test_token_lifetime_is_configurable(self):
         self.assertEqual(value("settings.AUTH_TOKEN_TTL_DAYS", production_env()), 14)
         self.assertEqual(value("settings.AUTH_TOKEN_TTL_DAYS", production_env(AUTH_TOKEN_TTL_DAYS="3")), 3)
