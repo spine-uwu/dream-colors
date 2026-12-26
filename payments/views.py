@@ -1,5 +1,5 @@
 from urllib.parse import urlencode
-
+from api.idempotency import idempotent
 from django.conf import settings
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.http import HttpResponseRedirect
@@ -53,6 +53,7 @@ class PaymentInitiateView(APIView):
     permission_classes = [IsAuthenticated]
     throttle_classes = [PaymentInitiateThrottle]
 
+    @idempotent("payment_initiate")
     def post(self, request):
         serializer = PaymentInitiateSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
@@ -211,6 +212,7 @@ class AdminPaymentDetailView(generics.RetrieveAPIView):
 
 
 class AdminPaymentRefundView(AdminPaymentView):
+    @idempotent("payment_refund")
     def post(self, request, pk):
         get_object_or_404(Payment, pk=pk)
 
