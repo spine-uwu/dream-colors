@@ -236,7 +236,40 @@ class CustomerOrderDetailSerializer(serializers.ModelSerializer):
         many=True,
         read_only=True,
     )
+    # For the printed receipt: when the order was paid and the reference the
+    # customer can quote. Both are null until the order is paid.
+    paid_at = serializers.SerializerMethodField()
+    payment_reference = serializers.SerializerMethodField()
 
+    def get_paid_at(self, order):
+        if order.payment_status not in ("PAID", "REFUNDED"):
+            return None
+
+        paid = (
+            order.payment_history
+            .filter(new_status="PAID")
+            .order_by("-created_at", "-pk")
+            .values_list("created_at", flat=True)
+            .first()
+        )
+
+        # Same format and time zone as created_at.
+        return None if paid is None else serializers.DateTimeField().to_representation(paid)
+
+    def get_payment_reference(self, order):
+        """Our own transaction id of the payment that settled this order.
+
+        Never the gateway's references or any card detail."""
+        if order.payment_method != "ONLINE" or order.payment_status not in ("PAID", "REFUNDED"):
+            return None
+
+        return (
+            order.payments
+            .filter(status__in=("SUCCEEDED", "REFUNDED"))
+            .order_by("-completed_at", "-pk")
+            .values_list("tran_id", flat=True)
+            .first()
+        )
     class Meta:
         model = Order
         fields = [
@@ -245,6 +278,8 @@ class CustomerOrderDetailSerializer(serializers.ModelSerializer):
             "status",
             "payment_method",
             "payment_status",
+            "paid_at",
+            "payment_reference",
             "subtotal",
             "delivery_charge",
             "discount_percentage",

@@ -2,7 +2,7 @@ import re
 import threading
 from unittest import mock
 from urllib.parse import parse_qs, urlsplit
-
+from api.throttle_testing import throttle_rates as all_rates
 from django.contrib.auth.tokens import default_token_generator
 from django.core import mail
 from django.core.cache import cache

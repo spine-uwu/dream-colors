@@ -1,6 +1,6 @@
 from decimal import Decimal
 from unittest import mock
-
+from api.throttle_testing import throttle_rates
 from django.test import override_settings
 from rest_framework.test import APIClient
 from rest_framework.throttling import SimpleRateThrottle
@@ -146,9 +146,7 @@ class InitiatePaymentTests(PaymentTestCase):
         self.assertEqual(len({p.tran_id for p in Payment.objects.all()}), 2)
 
     def test_attempts_are_throttled_per_user(self):
-        rates = {"anon": "1000/min", "user": "1000/min", "login": "1000/min", "login_user": "1000/min",
-                 "register": "1000/min", "payment_initiate": "2/hour", "payment_callback": "1000/min"}
-        with mock.patch.object(SimpleRateThrottle, "THROTTLE_RATES", rates):
+        with throttle_rates(payment_initiate="2/hour"):
             codes = [self.start().status_code for _ in range(3)]
             other = self.start(order=self.online_order(make_user()), client=auth_client(make_user())).status_code
         self.assertEqual(codes, [201, 201, 429])

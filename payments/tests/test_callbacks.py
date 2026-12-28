@@ -3,7 +3,7 @@ from unittest import mock
 
 from rest_framework.test import APIClient
 from rest_framework.throttling import SimpleRateThrottle
-
+from api.throttle_testing import throttle_rates
 from orders.models import Order, OrderStatus, PaymentHistory
 from orders.services import transition_order_status
 from orders.tests.helpers import auth_client, make_admin, make_user
@@ -378,9 +378,7 @@ class HttpSurfaceTests(CallbackCase):
                 self.assertIn(response.status_code, (200, 302), (url, body))
 
     def test_callbacks_are_rate_limited_per_ip(self):
-        rates = {"anon": "1000/min", "user": "1000/min", "login": "1000/min", "login_user": "1000/min",
-                 "register": "1000/min", "payment_initiate": "1000/min", "payment_callback": "2/min"}
-        with mock.patch.object(SimpleRateThrottle, "THROTTLE_RATES", rates):
+        with throttle_rates(payment_callback="2/min"):
             codes = [self.client.post(IPN, {}, REMOTE_ADDR="10.9.9.9").status_code for _ in range(4)]
             other_ip = self.client.post(IPN, {}, REMOTE_ADDR="10.9.9.10").status_code
         self.assertEqual(codes, [200, 200, 429, 429])

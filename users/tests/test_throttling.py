@@ -1,5 +1,5 @@
 from unittest import mock
-
+from api.throttle_testing import throttle_rates as rates
 from django.core.cache import cache
 from django.test import TestCase
 from rest_framework.test import APIClient
@@ -9,14 +9,7 @@ from orders.tests.helpers import auth_client, make_user
 
 LOGIN = "/user/login/"
 REGISTER = "/user/register/"
-HIGH = "100000/min"
 
-
-def rates(**overrides):
-    base = {"anon": HIGH, "user": HIGH, "login": HIGH, "login_user": HIGH, "register": HIGH,
-            "login_hour": HIGH, "login_user_hour": HIGH}
-    base.update(overrides)
-    return mock.patch.object(SimpleRateThrottle, "THROTTLE_RATES", base)
 
 
 class ThrottleTestCase(TestCase):

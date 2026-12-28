@@ -9,7 +9,7 @@ from django.test import TestCase, TransactionTestCase
 from rest_framework.authtoken.models import Token
 from rest_framework.test import APIClient
 from rest_framework.throttling import SimpleRateThrottle
-
+from api.throttle_testing import throttle_rates as all_rates
 from orders.tests.helpers import auth_client, make_user
 from users.models import User, UserAuditLog
 
@@ -18,13 +18,6 @@ LOGIN = "/user/login/"
 OLD = "password12345"            # the password helper users are created with
 NEW = "Velvet-Orchid-7291"
 
-
-def all_rates(**overrides):
-    base = {s: "100000/min" for s in (
-        "anon", "user", "login", "login_user", "register", "payment_initiate", "payment_callback",
-        "password_change", "password_forgot_ip", "password_forgot_email", "password_reset")}
-    base.update(overrides)
-    return mock.patch.object(SimpleRateThrottle, "THROTTLE_RATES", base)
 
 
 class ChangePasswordTests(TestCase):
