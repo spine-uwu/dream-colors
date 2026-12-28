@@ -5,7 +5,7 @@ import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
 from unittest import mock, skipUnless
-
+from api.throttle_testing import throttle_rates as rates
 from django.conf import settings
 from django.core.cache import cache, caches
 from django.test import SimpleTestCase, TestCase
@@ -27,18 +27,6 @@ from config.throttling import (
 )
 from orders.tests.helpers import add_to_cart, auth_client, make_address, make_product, make_user
 from products.tests.test_image_api import ImageApiBase, make_file
-
-HIGH = "1000000/min"
-SCOPES = ("anon", "user", "login", "login_user", "login_hour", "login_user_hour", "register",
-          "payment_initiate", "payment_callback", "password_change", "password_forgot_ip",
-          "password_forgot_email", "password_reset", "checkout", "image_upload")
-
-
-def rates(**overrides):
-    base = {scope: HIGH for scope in SCOPES}
-    base["probe"] = HIGH
-    base.update(overrides)
-    return mock.patch.object(SimpleRateThrottle, "THROTTLE_RATES", base)
 
 
 class ProbeThrottle(IPScopeThrottle):
